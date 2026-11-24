@@ -1,0 +1,6 @@
+target/
+.DS_Store
+*.wasm
+# Personal Claude Code setup: the Stop hook that rebuilds and installs the server.
+.claude/settings.local.json
+.claude/hooks/

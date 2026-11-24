@@ -1,0 +1,11 @@
+id = "llm-proofread"
+name = "LLM Proofread"
+version = "0.1.0"
+schema_version = 1
+authors = ["Mark Groeneveld"]
+description = "Proofreads Typst, Markdown, LaTeX and AsciiDoc sections with claude -p (or an OpenAI-compatible API) and shows the notes as diagnostics with quick fixes."
+repository = "https://github.com/groeneveld/zed-llm-proofread"
+
+[language_servers.llm-proofread]
+name = "LLM Proofread"
+languages = ["Typst", "Markdown", "MDX", "Quarto", "RMarkdown", "LaTeX", "AsciiDoc"]

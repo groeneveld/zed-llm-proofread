@@ -1,0 +1,15 @@
+[package]
+name = "llm-proofread-lsp"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+publish = false
+description = "Language server that proofreads Typst, Markdown, LaTeX and AsciiDoc sections with an LLM."
+license = "MIT"
+repository = "https://github.com/groeneveld/zed-llm-proofread"
+
+[dependencies]
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1_smol = "1"
