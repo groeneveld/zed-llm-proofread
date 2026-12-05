@@ -19,12 +19,18 @@ const PROMPT: &str ="You are proofreading one section of a book written in {MARK
 Check the prose for grammar, spelling, punctuation, awkward or unclear phrasing,
 and word repetition. Do not comment on content, argument, or citations. Be picky, but don't flag things that could go either way.
 
+Work through the section paragraph by paragraph, in order, and check every sentence. Don't stop
+after the first few problems: report every real problem you find, up to the last sentence.
+
 For each problem, return:
 - quote: an exact, verbatim substring of the section (5-12 words) that contains the problematic
   words themselves, not just the text before or after them. It must appear exactly once in the
   section. Copy it character for character.
-- note: a brief description of the problem and a suggested fix (one sentence).
+- note: one sentence that states only the problem and a suggested fix. Don't mention words or
+  phrases you checked and found fine.
 - replacement: the quote rewritten with your fix applied, so it can replace the quote directly.
+  It covers exactly the same span as the quote: no words or punctuation from before or after
+  it. If the fix needs more of the sentence, make the quote longer instead.
   Use an empty string if there is no single mechanical fix.
 - keep: true if this is a real problem. If while writing the note you conclude it is fine,
   set keep to false (such items are discarded).
@@ -625,6 +631,36 @@ pub fn locate_nearest(text: &str, quote: &str, hint: usize) -> Option<usize> {
     occurrences(text, quote).min_by_key(|i| i.abs_diff(hint))
 }
 
+/// Widen the quote at text[start, end) when `replacement` spills past it, so replacing the
+/// range doesn't duplicate words. The model sometimes quotes part of a sentence but rewrites
+/// more of it: quote "it were going", replacement "it were going to rain." with " to rain."
+/// after the quote. The range grows by the longest run of text right after (and before) the
+/// quote that the replacement ends (starts) with, without crossing `lo`/`hi`, a blank line,
+/// or the middle of a word.
+pub fn widen(text: &str, start: usize, end: usize, replacement: &str, lo: usize, hi: usize) -> (usize, usize) {
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let hi = text[end..hi].find("\n\n").map_or(hi, |i| end + i);
+    let after = &text[end..hi];
+    let new_end = after
+        .char_indices()
+        .map(|(i, c)| i + c.len_utf8())
+        .take_while(|&k| k <= replacement.len())
+        .filter(|&k| replacement.ends_with(&after[..k]))
+        .filter(|&k| !(word(after[..k].chars().next_back()) && word(after[k..].chars().next())))
+        .last()
+        .map_or(end, |k| end + k);
+    let lo = text[lo..start].rfind("\n\n").map_or(lo, |i| lo + i + 2);
+    let before = &text[lo..start];
+    let new_start = before
+        .char_indices()
+        .map(|(i, _)| i)
+        .filter(|&i| before.len() - i <= replacement.len())
+        .filter(|&i| replacement.starts_with(&before[i..]))
+        .find(|&i| !(word(before[i..].chars().next()) && word(before[..i].chars().next_back())))
+        .map_or(start, |i| lo + i);
+    (new_start, new_end)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -723,6 +759,24 @@ mod tests {
         assert_eq!(locate_nearest(text, "café", 9), Some(11));
         assert_eq!(locate_nearest(text, "café", 2), Some(0));
         assert_eq!(locate_nearest(text, "nope", 2), None);
+    }
+
+    #[test]
+    fn widens_quotes() {
+        let w = |text: &str, quote: &str, repl: &str| {
+            let s = text.find(quote).unwrap();
+            let (a, b) = widen(text, s, s + quote.len(), repl, 0, text.len());
+            text[a..b].to_string()
+        };
+        let t = "Yesterday it were going to rain. Then it didn't.";
+        assert_eq!(w(t, "it were going", "it was going to rain."), "it were going to rain.");
+        assert_eq!(w(t, "were going", "Yesterday it was going"), "Yesterday it were going");
+        assert_eq!(w(t, "were going", "was going"), "were going");
+        assert_eq!(w("the end. Next", "the end", "the end."), "the end.");
+        assert_eq!(w("the cat sat on", "the cat sa", "the cat sat"), "the cat sat");
+        // Not into the middle of a word, nor across a blank line.
+        assert_eq!(w("teh other", "teh", "the o"), "teh");
+        assert_eq!(w("a b\n\nc", "a b", "a b\n\nc"), "a b");
     }
 
     #[test]

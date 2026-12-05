@@ -563,6 +563,12 @@ impl Server {
         };
         let mut actions = Vec::new();
         let doc = self.store.docs.get(uri);
+        let format = Format::from_uri(uri);
+        let section = core::section_at(text, format, rs);
+        // The file-wide actions are rarely needed, so they are only offered on a note or a
+        // heading line to keep the menu short.
+        let on_heading = section.as_ref().is_some_and(|s| lines.contains(&line_of(&starts, s.start)));
+        let mut on_note = false;
 
         if let Some(doc) = doc {
             let secs = if doc.notes.iter().any(|n| n.offset.is_none()) {
@@ -578,6 +584,7 @@ impl Server {
                 if !hit {
                     continue;
                 }
+                on_note = true;
                 let diag = self.diagnostic(text, &starts, &secs, n);
                 if n.offset.is_some() && !n.replacement.is_empty() && n.replacement != n.quote {
                     let mut changes = Map::new();
@@ -621,12 +628,12 @@ impl Server {
                     None,
                 ));
             }
-            if let Some(s) = core::section_at(text, Format::from_uri(uri), rs) {
+            if let Some(s) = section.as_ref().filter(|_| !on_note) {
                 let title = format!("Proofread section \"{}\"", truncate(&s.title, 40));
                 actions.push(command(&title, "refactor", "llmProofread.section", json!([uri, s.title, s.index]), None));
             }
         }
-        if doc.is_some_and(|d| !d.notes.is_empty()) {
+        if (on_note || on_heading) && doc.is_some_and(|d| !d.notes.is_empty()) {
             actions.push(command(
                 "Clear proofreading notes in this file",
                 "source",
@@ -635,7 +642,7 @@ impl Server {
                 None,
             ));
         }
-        if doc.is_some_and(|d| !d.ignored.is_empty()) {
+        if (on_note || on_heading) && doc.is_some_and(|d| !d.ignored.is_empty()) {
             actions.push(command(
                 "Forget ignored proofreading notes in this file",
                 "source",
@@ -837,8 +844,14 @@ impl Server {
         });
         let ignored = ignored_in(Some(doc), start, end);
         for n in new {
-            let quote = n.quote.trim().to_string();
-            let offset = core::locate_unique(text, &quote, start, end);
+            let mut quote = n.quote.trim().to_string();
+            let replacement = n.replacement.trim().to_string();
+            let mut offset = core::locate_unique(text, &quote, start, end);
+            if let Some(o) = offset.filter(|_| !replacement.is_empty()) {
+                let (a, b) = core::widen(text, o, o + quote.len(), &replacement, start, end);
+                quote = text[a..b].to_string();
+                offset = Some(a);
+            }
             if is_ignored(&ignored, &quote, offset) {
                 continue;
             }
@@ -846,7 +859,7 @@ impl Server {
                 id: self.next_id,
                 quote,
                 note: n.note,
-                replacement: n.replacement.trim().to_string(),
+                replacement,
                 offset,
                 section: section.clone(),
             });

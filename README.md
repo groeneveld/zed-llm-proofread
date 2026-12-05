@@ -39,11 +39,11 @@ Everything is in the code-actions menu (`cmd-.`, or the lightbulb):
 
 | Action | Where |
 |---|---|
-| Proofread section "…" | Cursor anywhere in a level-1/2 section |
+| Proofread section "…" | Cursor anywhere in a level-1/2 section, except on a note |
 | Proofread selection | With text selected |
 | Cancel proofreading | While a run is going (the progress item in the status bar can also be cancelled) |
 | Replace with "…" / Dismiss / Ignore (don't flag again) | On a note |
-| Clear proofreading notes / Forget ignored notes in this file | When there are any |
+| Clear proofreading notes / Forget ignored notes in this file | On a note or a section heading line, when there are any |
 
 What counts as a section:
 
